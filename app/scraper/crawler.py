@@ -1,4 +1,4 @@
-"""Domain crawling and relevant internal page discovery (e.g., about, team, contact)."""
+"""Domain crawling and relevant internal page discovery"""
 
 from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
@@ -49,7 +49,7 @@ def find_relevant_links(html: str, base_url: str, base_domain: str) -> list[str]
 
     soup = BeautifulSoup(html, "html.parser")
     relevant_urls: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set() # type annotation , means set contains str's 
 
     for tag in soup.find_all("a", href=True):
         href = tag["href"].strip()
@@ -77,6 +77,7 @@ def _to_scraped_page(page_data: dict) -> ScrapedPage:
     if html:
         soup = BeautifulSoup(html, "html.parser")
         text = soup.get_text(separator=" ", strip=True)
+        print(text) # for -debugging
 
     return ScrapedPage(
         url=page_data["url"],
