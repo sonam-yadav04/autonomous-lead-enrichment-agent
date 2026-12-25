@@ -1,5 +1,3 @@
-"""Playwright browser lifecycle and page rendering management."""
-
 from playwright.async_api import Playwright, Browser
 from app.config import BROWSER_TIMEOUT
 from app.utils.logger import get_logger
@@ -23,11 +21,7 @@ async def fetch_page(browser: Browser, url: str) -> dict:
         )
 
         if response and response.status >= 400:
-            logger.warning(
-                "HTTP error %s while fetching %s",
-                response.status,
-                url
-            )
+            logger.warning( "HTTP error %s while fetching %s",response.status,url)
 
         title = await page.title()
         html = await page.content()
