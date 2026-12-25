@@ -18,7 +18,7 @@ def extract_emails(content: str) -> list[str]:
         return []
 
     matches = _EMAIL_PATTERN.findall(content)
-    cleaned_emails: list[str] = []
+    cleaned_emails: list[str] = [] # list containing valid emails
 
     for email in matches:
         normalized = email.strip().lower()
