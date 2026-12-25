@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 # Data collected from one webpage
@@ -28,7 +27,7 @@ class CompanyIntelligence(BaseModel):
     company_overview: str
     target_audience: str
     contact_emails: list[str] = Field(default_factory=list)
-    leadership_team: list[LeadershipMember] = Field(default_factory=list)
+    leadership_team: list[LeadershipMember] = Field(default_factory=list)  #tells Pydantic how to generate a default value.
     confidence_score: float = Field(ge=0.0, le=1.0)
 
 
