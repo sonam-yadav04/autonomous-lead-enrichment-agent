@@ -1,34 +1,28 @@
 # Autonomous Lead Enrichment Agent
 
-A modular Python application that accepts a list of company domains, crawls their public websites, extracts clean textual content, and uses an LLM (via the Groq API) to generate validated, structured company intelligence.
+A Python pipeline that takes company domains, crawls their public websites with a headless browser, and uses an LLM to produce structured, validated company intelligence.
 
-## Project Objectives
+## What It Extracts
 
-Given a list of target company domains, the agent automates public web research and outputs structured JSON intelligence containing:
-- **Company overview** (2 concise sentences)
-- **Target audience / Ideal Customer Profile (ICP)**
-- **Public contact email addresses**
-- **Key leadership / team members** (name, role, LinkedIn URL)
-- **Data confidence score** (`0.0`–`1.0`)
+- Company overview (2 sentences)
+- Target audience / ideal customer profile
+- Public contact emails
+- Leadership members (name, role, LinkedIn URL when found on the site)
+- Data confidence score (0.0 to 1.0)
 
 ## Tech Stack
 
-- **Python 3.11+**
-- **Playwright** — headless browser automation for JavaScript-rendered websites
-- **BeautifulSoup4** — HTML parsing and content/metadata extraction
-- **Pydantic** — strict schema definition and structured output validation
-- **Groq API** — fast LLM inference (abstracted behind a modular extractor)
-- **python-dotenv** — environment variable management
-- **Pytest** — automated unit testing
+Python 3.11+, Playwright, BeautifulSoup4, Pydantic, Groq API, python-dotenv, pytest
 
-## Setup Instructions
+## Setup
 
-1. **Clone the repository and navigate to the project root:**
+1. Clone the repository:
    ```bash
+   git clone https://github.com/sonam-yadav04/autonomous-lead-enrichment-agent.git
    cd autonomous-lead-enrichment-agent
    ```
 
-2. **Create and activate a virtual environment (Python 3.11+):**
+2. Create and activate a virtual environment:
    ```bash
    python -m venv .venv
    # Windows (PowerShell)
@@ -37,33 +31,87 @@ Given a list of target company domains, the agent automates public web research 
    source .venv/bin/activate
    ```
 
-3. **Install dependencies:**
+3. Install dependencies and the browser:
    ```bash
    pip install -r requirements.txt
-   ```
-
-4. **Install Playwright browser binaries:**
-   ```bash
    playwright install chromium
    ```
 
-5. **Configure environment variables:**
-   Copy `.env.example` to `.env` and add your Groq API key:
+4. Create your `.env` file from the example and add your Groq API key:
    ```bash
    cp .env.example .env
    ```
 
-6. **Run the application / tests (once implemented):**
-   ```bash
-   python run.py
-   pytest
-   ```
+| Variable | Required | Default |
+|---|---|---|
+| `GROQ_API_KEY` | Yes | none |
+| `GROQ_MODEL` | No | `openai/gpt-oss-120b` |
 
-## Planned Execution Flow
+## Usage
 
-1. **Configuration & Input**: `run.py` invokes `app/main.py`, which loads settings from `app/config.py` and accepts the target list of company domains.
-2. **Browser & Crawling**: `app/scraper/browser.py` manages a Playwright browser session, while `app/scraper/crawler.py` visits each domain's homepage and discovers high-signal internal pages (e.g., `/about`, `/team`, `/leadership`, `/contact`, `/customers`).
-3. **Content Extraction**: `app/scraper/content_extractor.py` parses rendered HTML with BeautifulSoup4 to extract main body text, `mailto:` links, and LinkedIn profile URLs while stripping boilerplate tags (`<script>`, `<style>`, navigation/footer noise).
-4. **Text Processing**: `app/processing/text_cleaner.py` normalizes whitespace, deduplicates repeated sections across crawled pages, and trims content to fit within LLM context limits.
-5. **LLM Extraction & Validation**: `app/extraction/llm_extractor.py` combines cleaned text with templates from `app/extraction/prompts.py`, queries the Groq API, and validates the response against Pydantic models in `app/extraction/schemas.py`.
-6. **Observability & Output**: `app/utils/logger.py` records pipeline progress, `app/utils/cost_tracker.py` tracks token usage/cost, and validated lead profiles are saved to `output/`.
+```bash
+python run.py
+```
+
+Enter comma-separated domains when asked:
+
+```
+postman.com, supabase.com, vapi.ai
+```
+
+Results are saved to [output/enriched_leads.json](output/enriched_leads.json).
+
+## How It Works
+
+```
+domains -> crawl -> extract contacts -> clean text -> LLM -> validate -> JSON
+```
+
+| File | Responsibility |
+|---|---|
+| `run.py` | Reads domains from the command line |
+| `app/main.py` | Runs the pipeline and saves results |
+| `app/config.py` | Settings and environment variables |
+| `app/scraper/browser.py` | Loads pages, handles errors and blocks |
+| `app/scraper/crawler.py` | Finds relevant pages and removes boilerplate |
+| `app/scraper/content_extractor.py` | Collects emails and LinkedIn URLs |
+| `app/processing/text_cleaner.py` | Cleans, deduplicates and trims text |
+| `app/extraction/prompts.py` | Prompts and confidence score |
+| `app/extraction/llm_extractor.py` | Calls Groq and parses the response |
+| `app/extraction/schemas.py` | Pydantic models |
+| `app/utils/` | Logging and cost tracking |
+
+### Design Choices
+
+- **Token efficiency:** the LLM receives cleaned text, never raw HTML. Each page gets an equal share of the text budget.
+- **Less hallucination:** emails come from the scraper, and LinkedIn URLs are kept only if they appear on the site.
+- **Validation:** the model returns JSON, which is checked with Pydantic.
+- **Confidence score:** the share of four fields found (overview, audience, emails, leadership). It measures completeness, not accuracy.
+
+## Error Handling
+
+- HTTP errors, timeouts and detected CAPTCHA pages are skipped.
+- Website `429` responses are retried, and the Groq client retries rate limits.
+- A failure for one company does not stop the others.
+
+## Cost
+
+Token usage and estimated cost are logged per domain. A run on the three test domains cost about $0.0035, estimated at fixed paid-tier prices for `openai/gpt-oss-120b`.
+
+## Tests
+
+```bash
+python -m pytest -v
+```
+
+25 tests cover the schemas, text cleaner, content extractor, browser error handling and LLM extractor. The browser and Groq are faked, so no network or API key is used.
+
+## Limitations
+
+- Only pages linked from the homepage are discovered, up to 5 pages per company.
+- Long pages are trimmed, so some details may be missed.
+- The LLM can mistake people quoted on a site, such as customers, for company leaders. Verify names before use.
+- CAPTCHA detection relies on common wording and can miss some pages.
+- Companies that fail are left out of the output file.
+- Each run overwrites the previous output.
+- There is no external search for missing LinkedIn profiles.
