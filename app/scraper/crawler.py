@@ -1,4 +1,4 @@
-"""Domain crawling and relevant internal page discovery"""
+"""Domain crawling and relevant internal page discovery."""
 
 from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
@@ -7,10 +7,12 @@ from app.config import MAX_PAGES_PER_DOMAIN
 from app.extraction.schemas import ScrapedPage, ScrapedSiteData
 from app.scraper.browser import fetch_page, launch_browser
 from app.utils.logger import get_logger
+from app.scraper.content_extractor import extract_emails, extract_linkedin_urls
+import re
 
 logger = get_logger(__name__)
 
-RELEVANT_KEYWORDS = ("about", "team", "company", "leadership", "contact", "pricing")
+RELEVANT_KEYWORDS = ("about", "team",  "leadership", "company","contact", "pricing")
 
 def _parse_domain_and_homepage(domain: str) -> tuple[str, str]:
     """Normalize a raw domain string into (clean_domain, homepage_url)."""
@@ -41,6 +43,13 @@ def _is_internal_url(url: str, base_domain: str) -> bool:
     host = parsed.netloc.lower().removeprefix("www.")
     return host == base_domain
 
+def _link_priority(url: str) -> int | None:
+    """Rank a URL by its path words; None means it is not relevant."""
+    words = set(re.split(r"[/\-_.]+", urlparse(url).path.lower()))
+    for rank, keyword in enumerate(RELEVANT_KEYWORDS):
+        if keyword in words:
+            return rank
+    return None
 
 def find_relevant_links(html: str, base_url: str, base_domain: str) -> list[str]:
     """Extract deduplicated internal URLs matching high-signal company keywords."""
@@ -48,8 +57,7 @@ def find_relevant_links(html: str, base_url: str, base_domain: str) -> list[str]
         return []
 
     soup = BeautifulSoup(html, "html.parser")
-    relevant_urls: list[str] = []
-    seen: set[str] = set() # type annotation , means set contains str's 
+    ranked: dict[str, int] = {}
 
     for tag in soup.find_all("a", href=True):
         href = tag["href"].strip()
@@ -59,30 +67,40 @@ def find_relevant_links(html: str, base_url: str, base_domain: str) -> list[str]
         absolute_url = urljoin(base_url, href)
         normalized = _normalize_url(absolute_url)
 
-        if normalized in seen or not _is_internal_url(normalized, base_domain):
+        if not _is_internal_url(normalized, base_domain):
             continue
 
-        path_lower = urlparse(normalized).path.lower()
-        if any(keyword in path_lower for keyword in RELEVANT_KEYWORDS):
-            seen.add(normalized)
-            relevant_urls.append(normalized)
+        rank = _link_priority(normalized)
+        if rank is not None:
+            ranked[normalized] = rank
 
-    return relevant_urls
+    return sorted(ranked, key=ranked.get)
 
 
 def _to_scraped_page(page_data: dict) -> ScrapedPage:
-    """Convert a fetch_page() result dictionary into a validated ScrapedPage."""
-    html = page_data.get("html", "")
-    text = ""
-    if html:
-        soup = BeautifulSoup(html, "html.parser")
-        text = soup.get_text(separator=" ", strip=True)
-        print(text) # for -debugging
+    """Convert a fetch_page() result dictionary into a ScrapedPage."""
+
+    soup = BeautifulSoup(page_data.get("html", ""), "html.parser")
+    hrefs = [tag["href"].strip() for tag in soup.find_all("a", href=True)]
+    mailtos = [h[7:].split("?")[0] for h in hrefs if h.lower().startswith("mailto:")]
+
+    for tag in soup(["script", "style", "noscript", "svg"]):
+        tag.decompose() 
+         
+    visible_text = soup.get_text(separator=" ", strip=True)
+    emails = extract_emails(" ".join([visible_text, *mailtos]))
+    linkedin_urls = extract_linkedin_urls(" ".join(hrefs))
+
+    # Menus and footers waste the LLM's limited input.
+    for tag in soup(["nav", "footer"]):
+        tag.decompose()
 
     return ScrapedPage(
         url=page_data["url"],
         title=page_data.get("title", ""),
-        text=text,
+        text=soup.get_text(separator=" ", strip=True),
+        emails=emails,
+        linkedin_urls=linkedin_urls,
     )
 
 
