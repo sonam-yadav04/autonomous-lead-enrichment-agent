@@ -51,7 +51,7 @@ async def process_company(domain: str, browser: Browser) -> EnrichedLead | None:
 
     intelligence, usage = extract_company_intelligence(cleaned_text)
     if usage is not None:
-        track_token_usage(usage)
+        track_token_usage(usage,domain)
 
     if intelligence is None:
         logger.warning("LLM extraction returned no result for %s. Skipping.", domain)
