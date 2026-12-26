@@ -1,15 +1,13 @@
-# Environment variables
+
 .env
 .env.*
 !.env.example
 
-# Python virtual environments
 venv/
 .venv/
 env/
 ENV/
 
-# Python cache & build artifacts
 __pycache__/
 *.py[cod]
 *$py.class
@@ -31,7 +29,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Generated outputs (keep directory placeholder)
+
 output/*
 !output/.gitkeep
 
