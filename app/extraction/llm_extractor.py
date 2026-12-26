@@ -1,6 +1,6 @@
 import json
 from typing import Any
-from groq import Groq, GroqError
+from groq import Groq, GroqError, RateLimitError
 from pydantic import ValidationError
 from app.config import GROQ_API_KEY, GROQ_MODEL
 from app.extraction.prompts import (
@@ -26,7 +26,7 @@ def extract_company_intelligence(
         logger.error("GROQ_API_KEY is missing. Set it in your .env file.")
         return None, None
 
-    client = Groq(api_key=GROQ_API_KEY)
+    client = Groq(api_key=GROQ_API_KEY,max_retries=5, timeout=60)
     user_prompt = build_extraction_prompt(cleaned_text)
 
     try:
@@ -40,6 +40,9 @@ def extract_company_intelligence(
             response_format={"type": "json_object"},
             temperature=0.0,
         )
+    except RateLimitError as exc:
+        logger.error("Groq rate limit still hit after retries: %s", exc)
+        return None, None    
     except GroqError as exc:
         logger.error("Groq API error during extraction: %s", exc)
         return None, None
